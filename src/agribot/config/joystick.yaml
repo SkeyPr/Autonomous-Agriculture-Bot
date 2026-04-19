@@ -1,0 +1,53 @@
+teleop_twist_joy:
+  ros__parameters:
+
+    # ----------------------------------------------------------------
+    # ENABLE BUTTON
+    # The joystick only publishes cmd_vel while this button is held.
+    # PS3 confirmed hardware mapping: button 4 = L1
+    # This is a deadman switch — release L1 and the robot stops.
+    # ----------------------------------------------------------------
+    enable_button: 4          # L1
+
+    # ----------------------------------------------------------------
+    # TURBO BUTTON  (optional — hold for increased speed limits)
+    # PS3: button 5 = R1
+    # ----------------------------------------------------------------
+    enable_turbo_button: 5    # R1
+
+    # ----------------------------------------------------------------
+    # AXIS MAPPING
+    # PS3 confirmed hardware mapping:
+    #   axis 0 = left stick up/down   → linear x  (forward/back)
+    #   axis 1 = left stick left/right → angular z  (yaw)
+    #
+    # Note: teleop_twist_joy axis_linear and axis_angular are maps,
+    # not plain integers, in the Humble version of the package.
+    # ----------------------------------------------------------------
+    axis_linear:
+      x: 1                    # left stick up/down
+
+    axis_angular:
+      yaw: 0                  # left stick left/right
+
+    # ----------------------------------------------------------------
+    # SCALE — normal mode (L1 held)
+    # scale_linear.x   = max forward speed  (m/s)
+    # scale_angular.yaw = max rotation rate (rad/s)
+    # ----------------------------------------------------------------
+    scale_linear:
+      x: 0.5                  # m/s   — comfortable field speed
+
+    scale_angular:
+      yaw: 1.0                # rad/s — responsive turning
+
+    # ----------------------------------------------------------------
+    # SCALE — turbo mode (L1 + R1 held)
+    # ----------------------------------------------------------------
+    scale_linear_turbo:
+      x: 1.0                  # m/s   — max drive speed
+
+    scale_angular_turbo:
+      yaw: 2.0                # rad/s — max turn rate
+
+    use_sim_time: true

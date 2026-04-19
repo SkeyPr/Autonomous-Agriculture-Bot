@@ -1,0 +1,21 @@
+# Colcon build artifacts
+build/
+install/
+log/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Gazebo logs
+~/.gazebo/
+
+# ROS logs
+~/.ros/log/
+
+# OS files
+.DS_Store
+*.swp
+*.swo

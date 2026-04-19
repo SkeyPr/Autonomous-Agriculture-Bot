@@ -1,0 +1,214 @@
+<?xml version="1.0"?>
+<robot name="agribot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       PROPERTIES — single source of truth for all dimensions
+       ============================================================ -->
+
+  <!-- Chassis -->
+  <xacro:property name="chassis_length" value="1.0"/>
+  <xacro:property name="chassis_width"  value="0.6"/>
+  <xacro:property name="chassis_height" value="0.15"/>
+  <xacro:property name="chassis_mass"   value="30.0"/>
+
+  <!-- Wheels -->
+  <xacro:property name="wheel_radius"   value="0.12"/>
+  <xacro:property name="wheel_width"    value="0.07"/>
+  <xacro:property name="wheel_mass"     value="1.5"/>
+
+  <!-- Derived wheel offsets (relative to base_link origin):
+       x : front/rear at ±25 % of chassis length
+       y : flush with chassis side + half wheel width
+       z : wheel centre sits at exactly ground level when
+           base_link is at its correct height                       -->
+  <xacro:property name="wheel_x_off" value="${chassis_length / 4.0}"/>
+  <xacro:property name="wheel_y_off" value="${chassis_width  / 2.0 + wheel_width / 2.0}"/>
+  <xacro:property name="wheel_z_off" value="${-(chassis_height / 2.0)}"/>
+
+  <!-- base_link sits this high above base_footprint (= ground)
+       wheel_radius + half chassis height = 0.12 + 0.075 = 0.195 m -->
+  <xacro:property name="base_z_origin" value="${wheel_radius + chassis_height / 2.0}"/>
+
+    <!-- L-bracket that holds the depth camera below the gripper palm -->
+  <xacro:property name="cam_bracket_l"  value="0.04"/>   <!-- vertical drop  -->
+  <xacro:property name="cam_bracket_w"  value="0.02"/>   <!-- bracket width   -->
+  <xacro:property name="cam_bracket_h"  value="0.02"/>   <!-- bracket thick   -->
+  <xacro:property name="cam_bracket_m"  value="0.05"/>   <!-- mass kg         -->
+
+  <!-- ============================================================
+       TOP-LEVEL FILE — include all sub-xacros here.
+       Uncomment each line only after that step is confirmed working.
+       ============================================================ -->
+  <xacro:include filename="$(find agribot)/urdf/inertial_macros.xacro"/>
+  <xacro:include filename="$(find agribot)/urdf/sensors.urdf.xacro"/>
+  <xacro:include filename="$(find agribot)/urdf/arm.urdf.xacro"/>    
+  <xacro:include filename="$(find agribot)/urdf/gazebo.xacro"/>      
+
+
+
+  <!-- ============================================================
+       BASE FOOTPRINT
+       Zero-mass ground-plane reference link.
+       The spawn Z=0.0 targets this link; the joint below
+       lifts base_link to the correct ride height automatically.
+       ============================================================ -->
+  <link name="base_footprint"/>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child  link="base_link"/>
+    <origin xyz="0 0 ${base_z_origin}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================================================
+       CHASSIS  (base_link)
+       ============================================================ -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="dark_grey">
+        <color rgba="0.2 0.2 0.2 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box m="${chassis_mass}"
+                        dx="${chassis_length}"
+                        dy="${chassis_width}"
+                        dz="${chassis_height}"/>
+  </link>
+
+<!-- ============================================================
+       DRIVEN WHEEL MACRO (front left + front right)
+       ============================================================ -->
+  <xacro:macro name="drive_wheel" params="side pos x_sgn y_sgn">
+
+    <link name="${pos}_${side}_wheel">
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="wheel_black">
+          <color rgba="0.05 0.05 0.05 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <xacro:inertial_wheel m="${wheel_mass}"
+                            r="${wheel_radius}"
+                            h="${wheel_width}"/>
+    </link>
+
+    <joint name="${pos}_${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child  link="${pos}_${side}_wheel"/>
+      <origin xyz="${x_sgn * wheel_x_off}
+                   ${y_sgn * wheel_y_off}
+                   ${wheel_z_off}"
+              rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+
+  </xacro:macro>
+
+  <!-- ============================================================
+       CASTER WHEEL MACRO (rear left + rear right)
+       Sphere collision so it can roll in any direction freely.
+       Fixed joint — no motor, no joint state needed.
+       ============================================================ -->
+  <xacro:macro name="caster_wheel" params="side y_sgn">
+
+    <link name="rear_${side}_wheel">
+      <visual>
+        <!-- Keep cylinder visual so robot looks the same -->
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="wheel_black">
+          <color rgba="0.05 0.05 0.05 1.0"/>
+        </material>
+      </visual>
+      <!-- Sphere collision — rolls freely in any direction -->
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${wheel_radius}"/>
+        </geometry>
+      </collision>
+      <xacro:inertial_sphere m="${wheel_mass}" r="${wheel_radius}"/>
+    </link>
+
+    <!-- Fixed joint — caster has no drive, no continuous joint -->
+    <joint name="rear_${side}_wheel_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="rear_${side}_wheel"/>
+      <origin xyz="${-wheel_x_off}
+                   ${y_sgn * wheel_y_off}
+                   ${wheel_z_off}"
+              rpy="0 0 0"/>
+    </joint>
+
+  </xacro:macro>
+
+  <!-- Driven front wheels -->
+  <xacro:drive_wheel side="left"  pos="front" x_sgn=" 1" y_sgn=" 1"/>
+  <xacro:drive_wheel side="right" pos="front" x_sgn=" 1" y_sgn="-1"/>
+
+  <!-- Passive caster rear wheels -->
+  <xacro:caster_wheel side="left"  y_sgn=" 1"/>
+  <xacro:caster_wheel side="right" y_sgn="-1"/>
+
+
+  <!-- ============================================================
+       GAZEBO — DIFF DRIVE PLUGIN
+       libgazebo_ros_diff_drive.so with num_wheel_pairs=2
+       simulates 4-wheel skid steer by treating the two left
+       wheels as one logical left side and two right as one right.
+
+       wheel_separation = centre-to-centre on Y axis
+                        = chassis_width + wheel_width
+                        = 0.6 + 0.07 = 0.67 m
+       wheel_diameter   = 2 × wheel_radius = 0.24 m
+       ============================================================ -->
+<gazebo>
+    <plugin name="agribot_diff_drive" filename="libgazebo_ros_diff_drive.so">
+
+      <num_wheel_pairs>1</num_wheel_pairs>
+
+      <left_joint>front_left_wheel_joint</left_joint>
+      <right_joint>front_right_wheel_joint</right_joint>
+
+      <wheel_separation>${chassis_width + wheel_width}</wheel_separation>
+      <wheel_diameter>${2.0 * wheel_radius}</wheel_diameter>
+
+      <max_wheel_torque>3.0</max_wheel_torque>
+      <max_wheel_acceleration>1.0</max_wheel_acceleration>
+
+      <command_topic>cmd_vel</command_topic>
+      <odometry_topic>odom</odometry_topic>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>true</publish_odom_tf>
+      <publish_wheel_tf>true</publish_wheel_tf>
+
+      <update_rate>50.0</update_rate>
+
+    </plugin>
+  </gazebo>
+
+</robot>

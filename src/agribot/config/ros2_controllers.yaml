@@ -1,0 +1,89 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 50  # Hz — matches diff_drive plugin update_rate
+
+    # --- Controllers to register at startup ---
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    gripper_controller:
+      type: position_controllers/JointGroupPositionController
+
+# ──────────────────────────────────────────────────────────────────
+# JOINT STATE BROADCASTER
+# Reads every joint from the hardware interface and publishes
+# /joint_states — required for robot_state_publisher to compute TF.
+# No extra parameters needed.
+# ──────────────────────────────────────────────────────────────────
+joint_state_broadcaster:
+  ros__parameters:
+    use_local_topics: false
+
+# ──────────────────────────────────────────────────────────────────
+# ARM CONTROLLER  (JointTrajectoryController)
+# Accepts trajectory_msgs/JointTrajectory goals on:
+#   /arm_controller/joint_trajectory
+# Reports state on:
+#   /arm_controller/state
+# ──────────────────────────────────────────────────────────────────
+arm_controller:
+  ros__parameters:
+    joints:
+      - waist_joint
+      - shoulder_joint
+      - elbow_joint
+      - wrist_joint
+
+    # Position command interface matches ros2_control block in arm.xacro
+    command_interfaces:
+      - position
+
+    state_interfaces:
+      - position
+      - velocity
+
+    # Allow the controller to start with whatever position the joints
+    # are already at — avoids a jerk-to-zero on startup
+    allow_partial_joints_goal: false
+    open_loop_control: false
+
+    # PID gains per joint — tuned for a light agricultural arm.
+    # Increase p if the arm is sluggish; decrease if it oscillates.
+    gains:
+      waist_joint:
+        p: 50.0
+        i: 0.01
+        d: 5.0
+        i_clamp: 1.0
+      shoulder_joint:
+        p: 80.0
+        i: 0.01
+        d: 8.0
+        i_clamp: 1.0
+      elbow_joint:
+        p: 60.0
+        i: 0.01
+        d: 6.0
+        i_clamp: 1.0
+      wrist_joint:
+        p: 30.0
+        i: 0.01
+        d: 3.0
+        i_clamp: 1.0
+
+# ──────────────────────────────────────────────────────────────────
+# GRIPPER CONTROLLER  (JointGroupPositionController)
+# Accepts std_msgs/Float64MultiArray on:
+#   /gripper_controller/commands
+# Array order must match joints list below.
+# Index 0 = left_finger_joint  (0.0 → 0.025 m)
+# Index 1 = right_finger_joint (0.0 → 0.025 m)
+# ──────────────────────────────────────────────────────────────────
+gripper_controller:
+  ros__parameters:
+    joints:
+      - left_finger_joint
+      - right_finger_joint

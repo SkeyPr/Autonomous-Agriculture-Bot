@@ -1,0 +1,106 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       INERTIAL MACROS
+       All inertia tensors assume uniform density and principal axes
+       aligned with the link frame (products of inertia = 0).
+
+       Coordinate convention used throughout this robot:
+         x = forward,  y = left,  z = up
+       ============================================================ -->
+
+
+       <!-- SOLID BOX
+         m  = mass (kg)
+         dx = length along x (m)
+         dy = length along y (m)
+         dz = length along z (m)
+
+       Ixx = m/12 * (dy² + dz²)
+       Iyy = m/12 * (dx² + dz²)
+       Izz = m/12 * (dx² + dy²) -->
+ 
+  <xacro:macro name="inertial_box" params="m dx dy dz">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="${m}"/>
+      <inertia
+        ixx="${(m/12.0) * (dy*dy + dz*dz)}"
+        ixy="0" ixz="0"
+        iyy="${(m/12.0) * (dx*dx + dz*dz)}"
+        iyz="0"
+        izz="${(m/12.0) * (dx*dx + dy*dy)}"/>
+    </inertial>
+  </xacro:macro>
+
+       <!-- SOLID CYLINDER  (symmetry axis = Z by default)
+         m = mass (kg)
+         r = radius (m)
+         h = height along Z (m)
+
+       Ixx = Iyy = m/12 * (3r² + h²)
+       Izz =       m/2  *  r² -->
+
+  <xacro:macro name="inertial_cylinder" params="m r h">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="${m}"/>
+      <inertia
+        ixx="${(m/12.0) * (3.0*r*r + h*h)}"
+        ixy="0" ixz="0"
+        iyy="${(m/12.0) * (3.0*r*r + h*h)}"
+        iyz="0"
+        izz="${(m/2.0) * r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+       <!-- SOLID CYLINDER — AXIS ALONG Y
+       Used for wheels whose joint axis is "0 1 0".
+       Achieved by applying rpy="π/2 0 0" to rotate Z→Y.
+         m = mass (kg)
+         r = radius (m)
+         h = width  (m)   (the axle dimension, along Y)
+
+       After the 90° rotation the effective moments become:
+         Ixx_body = Izz_cyl  = m/2  * r²        (now the spin axis)
+         Iyy_body = Ixx_cyl  = m/12 * (3r² + h²)
+         Izz_body = Iyy_cyl  = m/12 * (3r² + h²)
+
+       But it is cleaner to express the tensor in the rotated frame
+       and let the origin rpy do the rotation for us: -->
+  <xacro:macro name="inertial_wheel" params="m r h">
+    <inertial>
+      <!-- rpy rotates the inertia frame so the cylinder's own Z
+           (symmetry axis) points along the link's Y axis            -->
+      <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+      <mass value="${m}"/>
+      <inertia
+        ixx="${(m/12.0) * (3.0*r*r + h*h)}"
+        ixy="0" ixz="0"
+        iyy="${(m/12.0) * (3.0*r*r + h*h)}"
+        iyz="0"
+        izz="${(m/2.0) * r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+       <!-- SOLID SPHERE
+         m = mass (kg)
+         r = radius (m)
+
+       Ixx = Iyy = Izz = 2/5 * m * r² -->
+
+  <xacro:macro name="inertial_sphere" params="m r">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="${m}"/>
+      <inertia
+        ixx="${(2.0/5.0) * m * r*r}"
+        ixy="0" ixz="0"
+        iyy="${(2.0/5.0) * m * r*r}"
+        iyz="0"
+        izz="${(2.0/5.0) * m * r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+</robot>

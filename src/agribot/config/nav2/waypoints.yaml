@@ -1,0 +1,24 @@
+waypoints:
+  # Each entry: nav pose the robot drives to, then triggers arm pick.
+  # x, y = approach position (~0.7 m in front of cone on -y side)
+  # yaw  = facing direction in radians (pi/2 = facing +y toward cone)
+
+  - name: cone_1
+    x:  -1.12
+    y:   0.50        # cone is at y=1.22, approach from y=0.50
+    yaw: 1.5708      # face toward +y (toward the cone)
+
+  - name: cone_2
+    x:   1.02
+    y:   0.50
+    yaw: 1.5708
+
+  - name: cone_3
+    x:  -3.02
+    y:   0.50
+    yaw: 1.5708
+
+  - name: cone_4
+    x:  -5.02
+    y:   0.50
+    yaw: 1.5708

@@ -1,0 +1,391 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       ARM XACRO
+       Kinematic chain:
+         base_link
+           └─ waist_joint        (revolute, Z — yaw)
+                └─ waist_link
+                     └─ shoulder_joint    (revolute, Y — pitch)
+                          └─ shoulder_link
+                               └─ elbow_joint   (revolute, Y — pitch)
+                                    └─ elbow_link
+                                         └─ wrist_joint  (revolute, Y — pitch)
+                                              └─ wrist_link
+                                                   ├─ gripper_palm_joint (fixed)
+                                                   │    └─ palm_link
+                                                   │         ├─ left_finger_joint  (prismatic, +Y)
+                                                   │         │    └─ left_finger_link
+                                                   │         └─ right_finger_joint (prismatic, -Y)
+                                                   │              └─ right_finger_link
+                                                   └─ camera_bracket_joint (fixed)
+                                                        └─ camera_bracket_link  (from sensors.xacro)
+       ============================================================ -->
+
+  <!-- ============================================================
+       PROPERTIES
+       ============================================================ -->
+
+  <!-- Arm mount position on base_link (top face, front quarter) -->
+  <xacro:property name="arm_mount_x"   value="${chassis_length / 4.0}"/>
+  <xacro:property name="arm_mount_z"   value="${chassis_height / 2.0}"/>
+
+  <!-- Waist (cylinder) -->
+  <xacro:property name="waist_r"       value="0.04"/>
+  <xacro:property name="waist_h"       value="0.08"/>
+  <xacro:property name="waist_m"       value="1.5"/>
+
+  <!-- Arm link cross-section (all links are boxes) -->
+  <xacro:property name="arm_w"         value="0.05"/>   <!-- width & height for shoulder/elbow -->
+  <xacro:property name="wrist_w"       value="0.04"/>   <!-- width & height for wrist          -->
+
+  <!-- Link lengths along X (the extension axis) -->
+  <xacro:property name="shoulder_l"    value="0.30"/>
+  <xacro:property name="shoulder_m"    value="1.2"/>
+
+  <xacro:property name="elbow_l"       value="0.25"/>
+  <xacro:property name="elbow_m"       value="0.9"/>
+
+  <xacro:property name="wrist_l"       value="0.15"/>
+  <xacro:property name="wrist_m"       value="0.5"/>
+
+  <!-- Gripper -->
+  <xacro:property name="palm_l"        value="0.08"/>
+  <xacro:property name="palm_w"        value="0.05"/>
+  <xacro:property name="palm_h"        value="0.02"/>
+  <xacro:property name="palm_m"        value="0.4"/>
+
+  <xacro:property name="finger_l"      value="0.08"/>
+  <xacro:property name="finger_w"      value="0.015"/>
+  <xacro:property name="finger_h"      value="0.02"/>
+  <xacro:property name="finger_m"      value="0.15"/>
+
+  <!-- Each finger travels 0–0.025 m so total opening = 0.05 m -->
+  <xacro:property name="finger_stroke" value="0.025"/>
+
+  <!-- Joint effort / velocity limits -->
+  <xacro:property name="arm_effort"    value="10.0"/>
+  <xacro:property name="arm_vel"       value="1.0"/>    <!-- rad/s  -->
+  <xacro:property name="grip_effort"   value="5.0"/>
+  <xacro:property name="grip_vel"      value="0.1"/>    <!-- m/s    -->
+
+
+  <!-- ============================================================
+       1. WAIST
+       ============================================================ -->
+  <link name="waist_link">
+    <visual>
+      <!-- Cylinder symmetry axis already along Z — no rpy needed -->
+      <origin xyz="0 0 ${waist_h/2.0}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${waist_r}" length="${waist_h}"/>
+      </geometry>
+      <material name="arm_orange">
+        <color rgba="0.9 0.4 0.0 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${waist_h/2.0}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${waist_r}" length="${waist_h}"/>
+      </geometry>
+    </collision>
+    <!-- Inertia expressed at link origin (base of cylinder) -->
+    <xacro:inertial_cylinder m="${waist_m}" r="${waist_r}" h="${waist_h}"/>
+  </link>
+
+  <joint name="waist_joint" type="revolute">
+    <parent link="base_link"/>
+    <child  link="waist_link"/>
+    <origin xyz="${arm_mount_x} 0 ${arm_mount_z}" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>                     <!-- yaw -->
+    <limit lower="${-pi}" upper="${pi}"
+           effort="${arm_effort}" velocity="${arm_vel}"/>
+  </joint>
+
+  <!-- ============================================================
+       2. SHOULDER
+       ============================================================ -->
+  <link name="shoulder_link">
+    <!-- Visual origin at link centre (half-length along X) -->
+    <visual>
+      <origin xyz="${shoulder_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${shoulder_l} ${arm_w} ${arm_w}"/>
+      </geometry>
+      <material name="arm_orange"/>
+    </visual>
+    <collision>
+      <origin xyz="${shoulder_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${shoulder_l} ${arm_w} ${arm_w}"/>
+      </geometry>
+    </collision>
+    <!-- Inertia at proximal end; CoM offset handled by Gazebo via visual -->
+    <xacro:inertial_box m="${shoulder_m}"
+                        dx="${shoulder_l}"
+                        dy="${arm_w}"
+                        dz="${arm_w}"/>
+  </link>
+
+  <joint name="shoulder_joint" type="revolute">
+    <parent link="waist_link"/>
+    <child  link="shoulder_link"/>
+    <!-- Sits on top of the waist cylinder -->
+    <origin xyz="0 0 ${waist_h}" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>                     <!-- pitch -->
+    <limit lower="${-pi/2}" upper="${pi/2}"
+           effort="${arm_effort}" velocity="${arm_vel}"/>
+  </joint>
+
+  <!-- ============================================================
+       3. ELBOW
+       ============================================================ -->
+  <link name="elbow_link">
+    <visual>
+      <origin xyz="${elbow_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${elbow_l} ${arm_w} ${arm_w}"/>
+      </geometry>
+      <material name="arm_orange"/>
+    </visual>
+    <collision>
+      <origin xyz="${elbow_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${elbow_l} ${arm_w} ${arm_w}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box m="${elbow_m}"
+                        dx="${elbow_l}"
+                        dy="${arm_w}"
+                        dz="${arm_w}"/>
+  </link>
+
+  <joint name="elbow_joint" type="revolute">
+    <parent link="shoulder_link"/>
+    <child  link="elbow_link"/>
+    <!-- Distal end of shoulder link -->
+    <origin xyz="${shoulder_l} 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>                     <!-- pitch -->
+    <limit lower="${-pi/2}" upper="${pi/2}"
+           effort="${arm_effort}" velocity="${arm_vel}"/>
+  </joint>
+
+  <!-- ============================================================
+       4. WRIST
+       ============================================================ -->
+  <link name="wrist_link">
+    <visual>
+      <origin xyz="${wrist_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${wrist_l} ${wrist_w} ${wrist_w}"/>
+      </geometry>
+      <material name="arm_orange"/>
+    </visual>
+    <collision>
+      <origin xyz="${wrist_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${wrist_l} ${wrist_w} ${wrist_w}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box m="${wrist_m}"
+                        dx="${wrist_l}"
+                        dy="${wrist_w}"
+                        dz="${wrist_w}"/>
+  </link>
+
+  <joint name="wrist_joint" type="revolute">
+    <parent link="elbow_link"/>
+    <child  link="wrist_link"/>
+    <origin xyz="${elbow_l} 0 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>                     <!-- pitch -->
+    <limit lower="${-pi/2}" upper="${pi/2}"
+           effort="${arm_effort}" velocity="${arm_vel}"/>
+  </joint>
+
+  <!-- ============================================================
+       5. GRIPPER PALM
+       ============================================================ -->
+  <link name="palm_link">
+    <visual>
+      <origin xyz="${palm_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${palm_l} ${palm_w} ${palm_h}"/>
+      </geometry>
+      <material name="gripper_silver">
+        <color rgba="0.75 0.75 0.75 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="${palm_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${palm_l} ${palm_w} ${palm_h}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box m="${palm_m}"
+                        dx="${palm_l}"
+                        dy="${palm_w}"
+                        dz="${palm_h}"/>
+  </link>
+
+  <joint name="gripper_palm_joint" type="fixed">
+    <parent link="wrist_link"/>
+    <child  link="palm_link"/>
+    <origin xyz="${wrist_l} 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================================================
+       6. FINGERS  (parallel prismatic gripper)
+       Both fingers start flush with the palm sides and slide outward.
+       left_finger  slides in  +Y
+       right_finger slides in  -Y
+       ============================================================ -->
+
+  <!-- Left finger -->
+  <link name="left_finger_link">
+    <visual>
+      <origin xyz="${finger_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${finger_l} ${finger_w} ${finger_h}"/>
+      </geometry>
+      <material name="gripper_silver"/>
+    </visual>
+    <collision>
+      <origin xyz="${finger_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${finger_l} ${finger_w} ${finger_h}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box m="${finger_m}"
+                        dx="${finger_l}"
+                        dy="${finger_w}"
+                        dz="${finger_h}"/>
+  </link>
+
+  <joint name="left_finger_joint" type="prismatic">
+    <parent link="palm_link"/>
+    <child  link="left_finger_link"/>
+    <!-- Start at palm edge, aligned with palm face -->
+    <origin xyz="0 ${palm_w/2.0 + finger_w/2.0} 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0.0" upper="${finger_stroke}"
+           effort="${grip_effort}" velocity="${grip_vel}"/>
+  </joint>
+
+  <!-- Right finger -->
+  <link name="right_finger_link">
+    <visual>
+      <origin xyz="${finger_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${finger_l} ${finger_w} ${finger_h}"/>
+      </geometry>
+      <material name="gripper_silver"/>
+    </visual>
+    <collision>
+      <origin xyz="${finger_l/2.0} 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${finger_l} ${finger_w} ${finger_h}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box m="${finger_m}"
+                        dx="${finger_l}"
+                        dy="${finger_w}"
+                        dz="${finger_h}"/>
+  </link>
+
+  <joint name="right_finger_joint" type="prismatic">
+    <parent link="palm_link"/>
+    <child  link="right_finger_link"/>
+    <origin xyz="0 ${-(palm_w/2.0 + finger_w/2.0)} 0" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>                <!-- slides outward in -Y -->
+    <limit lower="0.0" upper="${finger_stroke}"
+           effort="${grip_effort}" velocity="${grip_vel}"/>
+  </joint>
+
+  <!-- ============================================================
+       7. CAMERA BRACKET — attach to wrist underside
+       camera_bracket_link is defined in sensors.urdf.xacro.
+       This joint connects it below the palm face.
+       ============================================================ -->
+  <joint name="camera_bracket_joint" type="fixed">
+    <parent link="wrist_link"/>
+    <child  link="camera_bracket_link"/>
+    <!-- Below the wrist, at its distal end, facing forward (+X) -->
+    <origin xyz="${wrist_l} 0 ${-(wrist_w/2.0 + cam_bracket_h/2.0)}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================================================
+       8. ROS2_CONTROL — hardware interface for arm + gripper
+       Wheel joints are NOT listed here — they are driven by the
+       diff_drive Gazebo plugin exclusively.
+       ============================================================ -->
+  <ros2_control name="agribot_arm" type="system">
+
+    <hardware>
+      <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+    </hardware>
+
+    <!-- Waist — position control with state feedback -->
+    <joint name="waist_joint">
+      <command_interface name="position">
+        <param name="min">${-pi}</param>
+        <param name="max">${pi}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Shoulder -->
+    <joint name="shoulder_joint">
+      <command_interface name="position">
+        <param name="min">${-pi/2}</param>
+        <param name="max">${pi/2}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Elbow -->
+    <joint name="elbow_joint">
+      <command_interface name="position">
+        <param name="min">${-pi/2}</param>
+        <param name="max">${pi/2}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Wrist -->
+    <joint name="wrist_joint">
+      <command_interface name="position">
+        <param name="min">${-pi/2}</param>
+        <param name="max">${pi/2}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Left finger -->
+    <joint name="left_finger_joint">
+      <command_interface name="position">
+        <param name="min">0.0</param>
+        <param name="max">${finger_stroke}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+    <!-- Right finger -->
+    <joint name="right_finger_joint">
+      <command_interface name="position">
+        <param name="min">0.0</param>
+        <param name="max">${finger_stroke}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+
+  </ros2_control>
+
+</robot>
